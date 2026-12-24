@@ -2,526 +2,453 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-  <title>WebAR 多目標影像追蹤 (最多 4 張)</title>
+  <!-- iOS Safari 必備：防止縮放與支援瀏海屏 -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>WebAR 多目標影像追蹤（iOS 修復版）</title>
 
-  <!-- 引入 Tailwind CSS 用於現代化響應式 UI -->
-  <script src="https://cdn.tailwindcss.com"></script>
-
-  <!-- 引入 Google Fonts: Inter & Noto Sans TC -->
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
-
-  <!-- 引入 A-Frame 1.5.0 -->
+  <!-- A-Frame 與 MindAR (使用穩定相容版本組合) -->
   <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
-  <!-- 引入 MindAR 1.2.5 A-Frame 版 -->
   <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js"></script>
 
   <style>
-    /* 全域字體與防捲動設定 */
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
     html, body {
       margin: 0;
       padding: 0;
       width: 100%;
       height: 100%;
       overflow: hidden;
-      font-family: 'Inter', 'Noto Sans TC', sans-serif;
-      background-color: #09090b;
-      color: #f4f4f5;
-      -webkit-tap-highlight-color: transparent;
+      background-color: transparent !important; /* 關鍵：避免背景遮蔽相機 */
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     }
 
-    /* 深色半透明玻璃擬態樣式 */
-    .glass-panel {
-      background: rgba(15, 23, 42, 0.65);
+    /* 關鍵修復：強制讓 MindAR 產生的相機 video 在最底層正確填滿，不被黑底蓋住 */
+    video {
+      position: fixed !important;
+      top: 0 !important;
+      left: 0 !important;
+      width: 100vw !important;
+      height: 100vh !important;
+      object-fit: cover !important;
+      z-index: -2 !important;
+    }
+
+    /* A-Frame Canvas 透明並疊在相機畫面上方 */
+    a-scene, .a-canvas {
+      position: fixed !important;
+      top: 0 !important;
+      left: 0 !important;
+      width: 100vw !important;
+      height: 100vh !important;
+      background: transparent !important;
+      z-index: 1 !important;
+    }
+
+    /* 啟動覆蓋層 */
+    #start-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      background: rgba(15, 23, 42, 0.92);
       backdrop-filter: blur(12px);
       -webkit-backdrop-filter: blur(12px);
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      color: #f8fafc;
+      text-align: center;
+      transition: opacity 0.3s ease;
     }
 
-    /* 掃描框動畫 */
-    @keyframes scan-line {
-      0% { transform: translateY(0%); opacity: 0.2; }
-      50% { opacity: 1; }
-      100% { transform: translateY(220px); opacity: 0.2; }
+    #start-overlay.hidden {
+      opacity: 0;
+      pointer-events: none;
     }
 
-    .scanner-line {
-      animation: scan-line 2.4s ease-in-out infinite alternate;
+    #start-overlay h1 {
+      font-size: 1.5rem;
+      margin: 0 0 12px 0;
+      letter-spacing: 0.5px;
     }
 
-    /* MindAR 預設會控制 uiScanning 元素的 hidden class */
-    #scanning-overlay.hidden {
-      display: none !important;
+    #start-overlay p {
+      font-size: 0.95rem;
+      color: #cbd5e1;
+      max-width: 320px;
+      line-height: 1.6;
+      margin: 0 0 28px 0;
     }
 
-    /* 狀態燈號呼吸動畫 */
-    @keyframes pulse-glow {
-      0%, 100% { box-shadow: 0 0 8px rgba(16, 185, 129, 0.6); }
-      50% { box-shadow: 0 0 16px rgba(16, 185, 129, 1); }
+    #start-btn {
+      background: linear-gradient(135deg, #3b82f6, #06b6d4);
+      color: white;
+      border: none;
+      padding: 14px 36px;
+      border-radius: 999px;
+      font-size: 1.05rem;
+      font-weight: 600;
+      cursor: pointer;
+      box-shadow: 0 8px 24px rgba(6, 182, 212, 0.35);
+      transition: transform 0.15s ease;
     }
-    .dot-active {
-      animation: pulse-glow 1.5s infinite;
+
+    #start-btn:active {
+      transform: scale(0.95);
+    }
+
+    /* 錯誤訊息提示盒 (避免無聲黑畫面) */
+    #error-box {
+      display: none;
+      margin-top: 18px;
+      padding: 12px 16px;
+      background: rgba(239, 68, 68, 0.2);
+      border: 1px solid rgba(239, 68, 68, 0.6);
+      border-radius: 12px;
+      color: #fecaca;
+      font-size: 0.85rem;
+      max-width: 340px;
+      line-height: 1.5;
+      text-align: left;
+    }
+
+    /* 掃描中 UI */
+    #hud {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      pointer-events: none;
+      display: none;
+    }
+
+    .top-bar {
+      position: absolute;
+      top: max(16px, env(safe-area-inset-top));
+      left: 16px;
+      right: 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .badge {
+      background: rgba(15, 23, 42, 0.65);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      color: #f8fafc;
+      padding: 8px 14px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+    }
+
+    .icon-btn {
+      pointer-events: auto;
+      background: rgba(15, 23, 42, 0.65);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      color: #f8fafc;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      padding: 8px 14px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      cursor: pointer;
+    }
+
+    /* 底部 4 個目標狀態燈號 */
+    .status-dock {
+      position: absolute;
+      bottom: max(20px, env(safe-area-inset-bottom));
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      gap: 8px;
+      background: rgba(15, 23, 42, 0.7);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      padding: 10px 14px;
+      border-radius: 16px;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+    }
+
+    .status-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.75rem;
+      color: #94a3b8;
+      padding: 4px 8px;
+      border-radius: 8px;
+      transition: all 0.2s ease;
+    }
+
+    .status-item .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #475569;
+    }
+
+    .status-item.active {
+      color: #f8fafc;
+      background: rgba(34, 197, 94, 0.2);
+    }
+
+    .status-item.active .dot {
+      background: #22c55e;
+      box-shadow: 0 0 8px #22c55e;
+    }
+
+    /* 隱藏預載影片，但維持 DOM 存在讓 iOS 解鎖 */
+    #ar-assets-videos {
+      position: fixed;
+      width: 1px;
+      height: 1px;
+      opacity: 0;
+      pointer-events: none;
+      overflow: hidden;
     }
   </style>
 </head>
 <body>
 
-  <!-- ===================================================================== -->
-  <!-- 1. 啟動覆蓋層 (Start Overlay)                                          -->
-  <!-- 行動裝置需要使用者互動點擊才能開啟相機與解鎖 HTML5 影片播放權限        -->
-  <!-- ===================================================================== -->
-  <div id="start-overlay" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-zinc-950/90 backdrop-blur-md transition-opacity duration-500">
-    <div class="glass-panel w-full max-w-md rounded-3xl p-6 sm:p-8 text-center">
-      <!-- 圖示 -->
-      <div class="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-cyan-500 to-blue-600 shadow-lg shadow-cyan-500/30">
-        <svg class="h-8 w-8 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"></path>
-          <path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"></path>
-        </svg>
-      </div>
+  <!-- 啟動覆蓋層 -->
+  <div id="start-overlay">
+    <h1>WebAR 多目標掃描</h1>
+    <p>同時支援最多 4 張圖片辨識。<br/>點擊下方按鈕後請允許「相機權限」，對準目標圖卡即可顯示 3D 模型或影片。</p>
+    <button id="start-btn">開啟相機開始掃描</button>
+    <div id="error-box"></div>
+  </div>
 
-      <h1 class="text-2xl font-bold tracking-tight text-white mb-2">WebAR 多目標影像追蹤</h1>
-      <p class="text-sm text-zinc-300 leading-relaxed mb-6">
-        支援同一畫面最多同時辨識 <span class="text-cyan-400 font-semibold">4 張圖片</span>，即時擴增顯示 3D 模型與影片內容。
-      </p>
+  <!-- 掃描介面 HUD -->
+  <div id="hud">
+    <div class="top-bar">
+      <div class="badge" id="status-text">掃描中...</div>
+      <button class="icon-btn" id="mute-btn">🔇 已靜音</button>
+    </div>
 
-      <!-- 環境提醒卡片 -->
-      <div class="mb-6 rounded-2xl bg-amber-500/10 border border-amber-500/30 p-3.5 text-left text-xs text-amber-200 leading-relaxed">
-        <p class="font-semibold mb-1 flex items-center gap-1.5">
-          <span>⚠️</span> 部署前提醒
-        </p>
-        <p>
-          此網頁需在 <strong>HTTPS</strong> 安全環境下開啟相機，並確保同目錄已放置編譯好的 <code class="bg-black/30 px-1 py-0.5 rounded">targets.mind</code> 檔案（以及對應的 <code class="bg-black/30 px-1 py-0.5 rounded">video1.mp4</code>、<code class="bg-black/30 px-1 py-0.5 rounded">video2.mp4</code>）。
-        </p>
-      </div>
-
-      <!-- 啟動按鈕 -->
-      <button id="start-btn" class="w-full py-3.5 px-6 rounded-2xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 active:scale-[0.98] text-white font-semibold text-base shadow-lg shadow-cyan-500/25 transition-all cursor-pointer">
-        啟動 AR 相機
-      </button>
-
-      <!-- 錯誤訊息提示容器（不使用 alert） -->
-      <div id="error-box" class="hidden mt-4 rounded-xl bg-rose-500/15 border border-rose-500/40 p-3 text-xs text-rose-200"></div>
+    <div class="status-dock">
+      <div class="status-item" id="dot-0"><span class="dot"></span>圖1</div>
+      <div class="status-item" id="dot-1"><span class="dot"></span>圖2</div>
+      <div class="status-item" id="dot-2"><span class="dot"></span>圖3</div>
+      <div class="status-item" id="dot-3"><span class="dot"></span>圖4</div>
     </div>
   </div>
 
-  <!-- ===================================================================== -->
-  <!-- 2. 右上角控制按鈕：靜音 / 開啟聲音                                     -->
-  <!-- ===================================================================== -->
-  <div class="fixed top-4 right-4 z-30 flex items-center gap-2">
-    <button id="sound-toggle-btn" class="glass-panel flex items-center gap-2 rounded-full px-4 py-2.5 text-xs sm:text-sm font-medium text-white hover:bg-white/10 active:scale-95 transition cursor-pointer" aria-label="切換音效">
-      <!-- 靜音圖示 -->
-      <svg id="icon-muted" class="h-4 w-4 text-rose-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-        <path stroke-linecap="round" stroke-linejoin="round" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"></path>
-        <path stroke-linecap="round" stroke-linejoin="round" d="M17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2"></path>
-      </svg>
-      <!-- 開啟聲音圖示 -->
-      <svg id="icon-unmuted" class="hidden h-4 w-4 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-        <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"></path>
-      </svg>
-      <span id="sound-label">已靜音</span>
-    </button>
-  </div>
-
-  <!-- ===================================================================== -->
-  <!-- 3. 掃描提示框 (#scanning-overlay)                                      -->
-  <!-- MindAR 會在未偵測到任何目標時顯示此元素，偵測到時自動加上 .hidden      -->
-  <!-- ===================================================================== -->
-  <div id="scanning-overlay" class="hidden fixed inset-0 z-20 pointer-events-none flex flex-col items-center justify-center p-4">
-    <div class="relative w-60 h-60 sm:w-64 sm:h-64">
-      <!-- 四角對焦框 -->
-      <div class="absolute top-0 left-0 w-9 h-9 border-t-4 border-l-4 border-cyan-400 rounded-tl-xl"></div>
-      <div class="absolute top-0 right-0 w-9 h-9 border-t-4 border-r-4 border-cyan-400 rounded-tr-xl"></div>
-      <div class="absolute bottom-0 left-0 w-9 h-9 border-b-4 border-l-4 border-cyan-400 rounded-bl-xl"></div>
-      <div class="absolute bottom-0 right-0 w-9 h-9 border-b-4 border-r-4 border-cyan-400 rounded-br-xl"></div>
-      <!-- 掃描線動畫 -->
-      <div class="scanner-line absolute left-3 right-3 top-2 h-0.5 bg-gradient-to-r from-transparent via-cyan-400 to-transparent shadow-[0_0_12px_rgba(34,211,238,0.8)]"></div>
-    </div>
-    <div class="glass-panel mt-6 rounded-full px-5 py-2 text-xs sm:text-sm font-medium text-zinc-100">
-      請將鏡頭對準目標圖片（最多同時辨識 4 張）
-    </div>
-  </div>
-
-  <!-- ===================================================================== -->
-  <!-- 4. 底部狀態列：顯示 4 個目標的即時偵測狀態燈號                          -->
-  <!-- ===================================================================== -->
-  <div class="fixed bottom-4 inset-x-0 z-30 flex justify-center px-3 pointer-events-none">
-    <div class="glass-panel pointer-events-auto grid grid-cols-4 gap-2 sm:gap-3 rounded-2xl p-2.5 sm:p-3 w-full max-w-lg">
-      <!-- 圖卡 1 -->
-      <div id="status-0" class="flex flex-col items-center justify-center rounded-xl bg-white/5 px-2 py-2 border border-white/10 transition-colors">
-        <div class="flex items-center gap-1.5 mb-0.5">
-          <span class="dot h-2.5 w-2.5 rounded-full bg-zinc-500 transition-all"></span>
-          <span class="text-[11px] sm:text-xs font-semibold text-zinc-200">圖卡 1</span>
-        </div>
-        <span class="state-text text-[10px] text-zinc-400">未偵測</span>
-      </div>
-
-      <!-- 圖卡 2 -->
-      <div id="status-1" class="flex flex-col items-center justify-center rounded-xl bg-white/5 px-2 py-2 border border-white/10 transition-colors">
-        <div class="flex items-center gap-1.5 mb-0.5">
-          <span class="dot h-2.5 w-2.5 rounded-full bg-zinc-500 transition-all"></span>
-          <span class="text-[11px] sm:text-xs font-semibold text-zinc-200">圖卡 2</span>
-        </div>
-        <span class="state-text text-[10px] text-zinc-400">未偵測</span>
-      </div>
-
-      <!-- 圖卡 3 -->
-      <div id="status-2" class="flex flex-col items-center justify-center rounded-xl bg-white/5 px-2 py-2 border border-white/10 transition-colors">
-        <div class="flex items-center gap-1.5 mb-0.5">
-          <span class="dot h-2.5 w-2.5 rounded-full bg-zinc-500 transition-all"></span>
-          <span class="text-[11px] sm:text-xs font-semibold text-zinc-200">圖卡 3</span>
-        </div>
-        <span class="state-text text-[10px] text-zinc-400">未偵測</span>
-      </div>
-
-      <!-- 圖卡 4 -->
-      <div id="status-3" class="flex flex-col items-center justify-center rounded-xl bg-white/5 px-2 py-2 border border-white/10 transition-colors">
-        <div class="flex items-center gap-1.5 mb-0.5">
-          <span class="dot h-2.5 w-2.5 rounded-full bg-zinc-500 transition-all"></span>
-          <span class="text-[11px] sm:text-xs font-semibold text-zinc-200">圖卡 4</span>
-        </div>
-        <span class="state-text text-[10px] text-zinc-400">未偵測</span>
-      </div>
-    </div>
-  </div>
-
-  <!-- ===================================================================== -->
-  <!-- 5. A-Frame & MindAR 場景設定                                          -->
-  <!-- autoStart: false 可確保等使用者點擊「啟動 AR 相機」後才開啟鏡頭        -->
-  <!-- ===================================================================== -->
+  <!-- 重要：A-Frame 場景設定 autoStart: false，改由按鈕點擊觸發以相容 iOS -->
   <a-scene
     id="ar-scene"
-    mindar-image="imageTargetSrc: ./targets.mind; maxTrack: 4; uiScanning: #scanning-overlay; autoStart: false;"
+    mindar-image="imageTargetSrc: ./targets.mind; maxTrack: 4; autoStart: false; uiScanning: no; uiLoading: no; filterMinCF: 0.0001; filterBeta: 0.001;"
     color-space="sRGB"
-    renderer="colorManagement: true, physicallyCorrectLights"
+    renderer="colorManagement: true, physicallyCorrectLights, alpha: true, antialias: true"
     vr-mode-ui="enabled: false"
     device-orientation-permission-ui="enabled: false"
   >
-    <!-- 資源管理區塊 -->
     <a-assets timeout="15000">
-      <!-- 目標 2 (targetIndex: 1) 的影片資源 -->
-      <video
-        id="video1"
-        src="./cat.mp4"
-        preload="auto"
-        playsinline
-        webkit-playsinline
-        loop
-        muted
-        crossorigin="anonymous"
-      ></video>
+      <!-- 影片資產：必須包含 playsinline, webkit-playsinline, muted, crossorigin -->
+      <video id="video1" src="./cat.mp4" preload="auto" loop playsinline webkit-playsinline muted crossorigin="anonymous"></video>
+      <video id="video2" src="./video2.mp4" preload="auto" loop playsinline webkit-playsinline muted crossorigin="anonymous"></video>
 
-      <!-- 目標 4 (targetIndex: 3) 的影片資源 -->
-      <video
-        id="video2"
-        src="./video2.mp4"
-        preload="auto"
-        playsinline
-        webkit-playsinline
-        loop
-        muted
-        crossorigin="anonymous"
-      ></video>
-
-      <!-- 若要載入自訂 3D 模型 (.glb)，可在此預載，例如：
-      <a-asset-item id="model1" src="./model1.glb"></a-asset-item>
-      <a-asset-item id="model2" src="./model2.glb"></a-asset-item>
-      -->
+      <!-- 若要使用自己的 3D 模型 (.glb)，請取消下面註解並確認檔案路徑正確 -->
+      <!-- <a-asset-item id="model1" src="./model1.glb"></a-asset-item> -->
+      <!-- <a-asset-item id="model2" src="./model2.glb"></a-asset-item> -->
     </a-assets>
 
-    <!-- 相機 -->
     <a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
 
-    <!-- 環境光與方向光，讓 3D 物件具有立體層次感 -->
-    <a-light type="ambient" color="#ffffff" intensity="1.0"></a-light>
-    <a-light type="directional" color="#e0f2fe" intensity="1.2" position="2 4 3"></a-light>
-
-    <!-- ================================================================= -->
-    <!-- 目標 0 (圖卡 1)：3D 物件群組 (旋轉的科幻立體方塊與環形裝飾)          -->
-    <!-- ================================================================= -->
-    <a-entity id="target-0" mindar-image-target="targetIndex: 0">
-      <!-- 預設展示用 3D 科幻立體方塊群組 -->
-      <a-entity position="0 0 0.25">
-        <!-- 核心發光方塊 -->
-        <a-box
-          position="0 0 0"
-          width="0.4"
-          height="0.4"
-          depth="0.4"
-          color="#06b6d4"
-          metalness="0.7"
-          roughness="0.2"
-          animation="property: rotation; to: 360 360 0; loop: true; dur: 6000; easing: linear"
-        ></a-box>
-        <!-- 外層傾斜環形裝飾 1 -->
-        <a-torus
-          radius="0.42"
-          radius-tubular="0.02"
-          color="#38bdf8"
-          emissive="#0284c7"
-          emissive-intensity="0.6"
-          rotation="60 0 0"
-          animation="property: rotation; to: 60 360 360; loop: true; dur: 5000; easing: linear"
-        ></a-torus>
-        <!-- 外層傾斜環形裝飾 2 -->
-        <a-torus
-          radius="0.52"
-          radius-tubular="0.015"
-          color="#a855f7"
-          emissive="#7e22ce"
-          emissive-intensity="0.5"
-          rotation="-45 30 0"
-          animation="property: rotation; to: -45 -330 360; loop: true; dur: 7000; easing: linear"
-        ></a-torus>
-      </a-entity>
-
-      <!--
-        【替換為自訂 3D 模型的方式】
-        移除上方 <a-entity> 群組，改用以下標籤：
-        <a-gltf-model src="./model1.glb" position="0 0 0" rotation="0 0 0" scale="0.5 0.5 0.5" animation-mixer></a-gltf-model>
-      -->
+    <!-- 目標 1 (targetIndex: 0)：3D 模型展示 -->
+    <a-entity mindar-image-target="targetIndex: 0" id="target-0">
+      <!-- 預設幾何體，可替換為 <a-gltf-model src="#model1" position="0 0 0.1" scale="0.5 0.5 0.5"></a-gltf-model> -->
+      <a-box position="0 0 0.25" rotation="0 45 0" width="0.4" height="0.4" depth="0.4" color="#06b6d4"
+             animation="property: rotation; to: 0 405 0; loop: true; dur: 6000; easing: linear"></a-box>
+      <a-torus position="0 0 0.25" radius="0.38" radius-tubular="0.025" color="#a855f7"
+               animation="property: rotation; to: 360 360 0; loop: true; dur: 8000; easing: linear"></a-torus>
     </a-entity>
 
-    <!-- ================================================================= -->
-    <!-- 目標 1 (圖卡 2)：影片平面 <a-video> (video1.mp4)                    -->
-    <!-- ================================================================= -->
-    <a-entity id="target-1" mindar-image-target="targetIndex: 1">
-      <!-- 16:9 比例的影片平面，可依您的影片比例調整 width 與 height -->
-      <a-video
-        src="#video1"
-        position="0 0 0.02"
-        width="1"
-        height="0.5625"
-        rotation="0 0 0"
-      ></a-video>
+    <!-- 目標 2 (targetIndex: 1)：影片 1 -->
+    <a-entity mindar-image-target="targetIndex: 1" id="target-1">
+      <a-video src="#video1" position="0 0 0.02" width="1" height="0.5625"></a-video>
     </a-entity>
 
-    <!-- ================================================================= -->
-    <!-- 目標 2 (圖卡 3)：3D 物件 (動態發光球體與光環)                        -->
-    <!-- ================================================================= -->
-    <a-entity id="target-2" mindar-image-target="targetIndex: 2">
-      <!-- 預設展示用動態發光球體與光環 -->
-      <a-entity position="0 0 0.25">
-        <a-sphere
-          radius="0.24"
-          color="#10b981"
-          emissive="#059669"
-          emissive-intensity="0.8"
-          metalness="0.4"
-          roughness="0.15"
-          animation="property: position; from: 0 0 -0.05; to: 0 0 0.1; dir: alternate; loop: true; dur: 1800; easing: easeInOutSine"
-        ></a-sphere>
-        <a-ring
-          radius-inner="0.34"
-          radius-outer="0.4"
-          color="#6ee7b7"
-          side="double"
-          opacity="0.85"
-          animation="property: rotation; to: 0 0 360; loop: true; dur: 4000; easing: linear"
-        ></a-ring>
-        <a-ring
-          radius-inner="0.46"
-          radius-outer="0.49"
-          color="#34d399"
-          side="double"
-          opacity="0.6"
-          rotation="45 45 0"
-          animation="property: rotation; to: 405 45 360; loop: true; dur: 6000; easing: linear"
-        ></a-ring>
-      </a-entity>
-
-      <!--
-        【替換為自訂 3D 模型的方式】
-        移除上方 <a-entity> 群組，改用以下標籤：
-        <a-gltf-model src="./model2.glb" position="0 0 0" rotation="0 0 0" scale="0.5 0.5 0.5" animation-mixer></a-gltf-model>
-      -->
+    <!-- 目標 3 (targetIndex: 2)：3D 模型展示 -->
+    <a-entity mindar-image-target="targetIndex: 2" id="target-2">
+      <!-- 預設幾何體，可替換為 <a-gltf-model src="#model2" position="0 0 0.1" scale="0.5 0.5 0.5"></a-gltf-model> -->
+      <a-sphere position="0 0 0.3" radius="0.28" color="#f59e0b"
+                animation="property: position; to: 0 0 0.45; dir: alternate; loop: true; dur: 2000; easing: easeInOutSine"></a-sphere>
+      <a-ring position="0 0 0.05" radius-inner="0.35" radius-outer="0.42" color="#fbbf24"
+              animation="property: rotation; to: 0 0 360; loop: true; dur: 5000; easing: linear"></a-ring>
     </a-entity>
 
-    <!-- ================================================================= -->
-    <!-- 目標 3 (圖卡 4)：第二個影片平面 <a-video> (video2.mp4)              -->
-    <!-- ================================================================= -->
-    <a-entity id="target-3" mindar-image-target="targetIndex: 3">
-      <!-- 16:9 比例的影片平面 -->
-      <a-video
-        src="#video2"
-        position="0 0 0.02"
-        width="1"
-        height="0.5625"
-        rotation="0 0 0"
-      ></a-video>
+    <!-- 目標 4 (targetIndex: 3)：影片 2 -->
+    <a-entity mindar-image-target="targetIndex: 3" id="target-3">
+      <a-video src="#video2" position="0 0 0.02" width="1" height="0.5625"></a-video>
     </a-entity>
   </a-scene>
 
-  <!-- ===================================================================== -->
-  <!-- 6. JavaScript 邏輯與事件綁定                                           -->
-  <!-- ===================================================================== -->
   <script>
-    document.addEventListener('DOMContentLoaded', () => {
-      const startOverlay = document.getElementById('start-overlay');
-      const startBtn = document.getElementById('start-btn');
-      const errorBox = document.getElementById('error-box');
-      const sceneEl = document.getElementById('ar-scene');
+    const startOverlay = document.getElementById('start-overlay');
+    const startBtn = document.getElementById('start-btn');
+    const errorBox = document.getElementById('error-box');
+    const hud = document.getElementById('hud');
+    const statusText = document.getElementById('status-text');
+    const muteBtn = document.getElementById('mute-btn');
+    const sceneEl = document.getElementById('ar-scene');
 
-      // 音效控制元素
-      const soundToggleBtn = document.getElementById('sound-toggle-btn');
-      const iconMuted = document.getElementById('icon-muted');
-      const iconUnmuted = document.getElementById('icon-unmuted');
-      const soundLabel = document.getElementById('sound-label');
+    const video1 = document.getElementById('video1');
+    const video2 = document.getElementById('video2');
+    let isMuted = true;
+    let activeCount = 0;
 
-      // 影片元素對照表（targetIndex 1 與 3 為影片）
-      const video1 = document.getElementById('video1');
-      const video2 = document.getElementById('video2');
-      const videos = [video1, video2];
-      const videoTargetMap = {
-        1: video1,
-        3: video2,
-      };
+    function showError(msg) {
+      errorBox.style.display = 'block';
+      errorBox.innerHTML = msg;
+      startBtn.disabled = false;
+      startBtn.textContent = '重試開啟相機';
+    }
 
-      let isMuted = true;
+    // 1. iOS Safari 關鍵補丁：監聽 DOM 新增的 <video>（MindAR 建立的相機畫面）並強制加上 inline 屬性
+    const observer = new MutationObserver((mutations) => {
+      mutations.forEach((mutation) => {
+        mutation.addedNodes.forEach((node) => {
+          if (node.tagName === 'VIDEO' && node.id !== 'video1' && node.id !== 'video2') {
+            node.setAttribute('playsinline', '');
+            node.setAttribute('webkit-playsinline', '');
+            node.setAttribute('muted', '');
+            node.setAttribute('autoplay', '');
+            node.muted = true;
+            node.style.position = 'fixed';
+            node.style.top = '0';
+            node.style.left = '0';
+            node.style.width = '100vw';
+            node.style.height = '100vh';
+            node.style.objectFit = 'cover';
+            node.style.zIndex = '-2';
+          }
+        });
+      });
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
 
-      /**
-       * 更新底部狀態燈號 UI
-       * @param {number} index - 目標索引 (0 ~ 3)
-       * @param {boolean} found - 是否偵測到
-       */
-      function updateStatusUI(index, found) {
-        const card = document.getElementById(`status-${index}`);
-        if (!card) return;
-
-        const dot = card.querySelector('.dot');
-        const text = card.querySelector('.state-text');
-
-        if (found) {
-          card.classList.add('bg-emerald-500/20', 'border-emerald-400/50');
-          card.classList.remove('bg-white/5', 'border-white/10');
-          dot.classList.add('bg-emerald-400', 'dot-active');
-          dot.classList.remove('bg-zinc-500');
-          text.textContent = '追蹤中';
-          text.classList.add('text-emerald-300');
-          text.classList.remove('text-zinc-400');
-        } else {
-          card.classList.remove('bg-emerald-500/20', 'border-emerald-400/50');
-          card.classList.add('bg-white/5', 'border-white/10');
-          dot.classList.remove('bg-emerald-400', 'dot-active');
-          dot.classList.add('bg-zinc-500');
-          text.textContent = '未偵測';
-          text.classList.remove('text-emerald-300');
-          text.classList.add('text-zinc-400');
+    // 2. 預先解鎖 iOS 影片播放權限
+    function unlockVideos() {
+      [video1, video2].forEach((vid) => {
+        if (!vid) return;
+        vid.muted = true;
+        const p = vid.play();
+        if (p !== undefined) {
+          p.then(() => {
+            vid.pause();
+            vid.currentTime = 0;
+          }).catch(() => {
+            // 檔案尚未上傳或路徑錯誤時略過，不中斷相機啟動
+          });
         }
+      });
+    }
+
+    // 3. 點擊按鈕啟動相機與 AR
+    startBtn.addEventListener('click', async () => {
+      errorBox.style.display = 'none';
+
+      // 檢查 HTTPS 環境
+      if (location.protocol !== 'https:' && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
+        showError('⚠️ 偵測到非安全連線 (HTTP)。Apple Safari 規定必須使用 <strong>HTTPS 網址</strong> 才能開啟相機。');
+        return;
       }
 
-      /**
-       * 顯示錯誤訊息於啟動卡片中
-       */
-      function showError(msg) {
-        errorBox.textContent = msg;
-        errorBox.classList.remove('hidden');
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        showError('⚠️ 此瀏覽器不支援相機存取，請改用 iPhone 內建的 <strong>Safari</strong> 開啟，並避免使用 Line/IG 內建瀏覽器。');
+        return;
       }
 
-      /**
-       * 綁定 targetIndex 0 ~ 3 的 targetFound 與 targetLost 事件
-       */
-      for (let i = 0; i < 4; i++) {
-        const targetEl = document.getElementById(`target-${i}`);
-        if (!targetEl) continue;
+      startBtn.disabled = true;
+      startBtn.textContent = '啟動相機中...';
 
-        targetEl.addEventListener('targetFound', () => {
-          updateStatusUI(i, true);
+      // 解鎖影片
+      unlockVideos();
 
-          // 若該目標為影片，則自動播放
-          const videoEl = videoTargetMap[i];
-          if (videoEl) {
-            videoEl.muted = isMuted;
-            videoEl.play().catch((err) => {
-              console.warn(`影片 target-${i} 自動播放受阻:`, err);
-            });
-          }
+      // 主動測試並取得相機權限，避免靜默失敗
+      try {
+        const testStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: 'environment' },
+          audio: false
         });
-
-        targetEl.addEventListener('targetLost', () => {
-          updateStatusUI(i, false);
-
-          // 若該目標為影片，離開畫面時自動暫停以節省效能與電量
-          const videoEl = videoTargetMap[i];
-          if (videoEl) {
-            videoEl.pause();
-          }
-        });
+        // 取得權限後立刻釋放測試串流，交給 MindAR 接管
+        testStream.getTracks().forEach((track) => track.stop());
+      } catch (err) {
+        showError(`❌ 無法存取相機 (${err.name})：<br/>請到 iPhone「設定 → Safari → 相機」設為「允許」，或確認目前不是在無痕/APP 內建瀏覽器中開啟。`);
+        return;
       }
 
-      /**
-       * 右上角「靜音 / 開啟聲音」切換按鈕事件
-       */
-      soundToggleBtn.addEventListener('click', () => {
-        isMuted = !isMuted;
-        videos.forEach((v) => {
-          if (v) v.muted = isMuted;
-        });
+      // 啟動 MindAR 系統
+      try {
+        const arSystem = sceneEl.systems['mindar-image-system'];
+        if (!arSystem) {
+          showError('❌ AR 引擎尚未載入完成，請稍候 2 秒再點擊一次。');
+          return;
+        }
+        arSystem.start();
+      } catch (err) {
+        showError(`❌ 啟動 AR 失敗：${err.message}<br/>請確認同資料夾下是否有 <code>targets.mind</code> 檔案。`);
+      }
+    });
 
-        if (isMuted) {
-          iconMuted.classList.remove('hidden');
-          iconUnmuted.classList.add('hidden');
-          soundLabel.textContent = '已靜音';
-        } else {
-          iconMuted.classList.add('hidden');
-          iconUnmuted.classList.remove('hidden');
-          soundLabel.textContent = '聲音開啟';
+    // AR 準備就緒事件
+    sceneEl.addEventListener('arReady', () => {
+      startOverlay.classList.add('hidden');
+      hud.style.display = 'block';
+    });
+
+    // AR 錯誤事件（例如 targets.mind 找不到或格式錯誤）
+    sceneEl.addEventListener('arError', (event) => {
+      console.error('MindAR Error:', event);
+      startOverlay.classList.remove('hidden');
+      showError('❌ AR 啟動錯誤：請確認網頁同資料夾內已上傳有效的 <strong>targets.mind</strong> 檔案（檔名須完全一致）。');
+    });
+
+    // 4. 靜音切換
+    muteBtn.addEventListener('click', () => {
+      isMuted = !isMuted;
+      video1.muted = isMuted;
+      video2.muted = isMuted;
+      muteBtn.textContent = isMuted ? '🔇 已靜音' : '🔊 聲音開啟';
+    });
+
+    // 5. 綁定 4 個目標的偵測與離開事件
+    const targets = [
+      { id: 'target-0', dot: 'dot-0', video: null },
+      { id: 'target-1', dot: 'dot-1', video: video1 },
+      { id: 'target-2', dot: 'dot-2', video: null },
+      { id: 'target-3', dot: 'dot-3', video: video2 }
+    ];
+
+    targets.forEach((item) => {
+      const el = document.getElementById(item.id);
+      const dotEl = document.getElementById(item.dot);
+
+      el.addEventListener('targetFound', () => {
+        activeCount++;
+        dotEl.classList.add('active');
+        statusText.textContent = `已鎖定 ${activeCount} 個目標`;
+        if (item.video) {
+          item.video.muted = isMuted;
+          item.video.play().catch(() => {});
         }
       });
 
-      /**
-       * 點擊「啟動 AR 相機」：
-       * 1. 預先觸發影片 play()/pause() 以解鎖行動裝置播放限制
-       * 2. 啟動 MindAR 追蹤系統
-       * 3. 隱藏啟動覆蓋層
-       */
-      startBtn.addEventListener('click', async () => {
-        startBtn.disabled = true;
-        startBtn.textContent = '正在啟動相機...';
-        errorBox.classList.add('hidden');
-
-        // 1. 預先解鎖影片播放權限
-        videos.forEach((video) => {
-          if (!video) return;
-          try {
-            video.muted = true;
-            const playPromise = video.play();
-            if (playPromise !== undefined) {
-              playPromise
-                .then(() => {
-                  video.pause();
-                  video.currentTime = 0;
-                })
-                .catch(() => {
-                  // 若檔案尚未放置或載入失敗，忽略預解鎖錯誤避免中斷 AR 啟動
-                });
-            }
-          } catch (e) {
-            console.warn('影片預解鎖略過:', e);
-          }
-        });
-
-        // 2. 啟動 MindAR 引擎
-        try {
-          const arSystem = sceneEl.systems['mindar-image-system'];
-          if (!arSystem) {
-            throw new Error('找不到 MindAR 系統元件，請確認套件是否正確載入。');
-          }
-          await arSystem.start();
-
-          // 3. 成功啟動後隱藏覆蓋層
-          startOverlay.classList.add('opacity-0', 'pointer-events-none');
-          setTimeout(() => {
-            startOverlay.classList.add('hidden');
-          }, 500);
-        } catch (err) {
-          console.error('啟動 AR 相機失敗:', err);
-          startBtn.disabled = false;
-          startBtn.textContent = '重試啟動 AR 相機';
-          showError('無法開啟相機或找不到 targets.mind。請確認網站使用 HTTPS 連線、已允許相機權限，且同目錄下已放置 targets.mind 檔案。');
+      el.addEventListener('targetLost', () => {
+        activeCount = Math.max(0, activeCount - 1);
+        dotEl.classList.remove('active');
+        statusText.textContent = activeCount > 0 ? `已鎖定 ${activeCount} 個目標` : '掃描中...';
+        if (item.video) {
+          item.video.pause();
         }
       });
     });
