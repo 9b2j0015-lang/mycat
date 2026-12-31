@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>WebAR 多目標影片擴增（4 直式影片滿版對齊）</title>
+  <title>WebAR 多目標影片擴增（cat / okinawa / 2 / 3）</title>
 
   <!-- A-Frame 與 MindAR (穩定相容版本) -->
   <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
@@ -162,7 +162,7 @@
       cursor: pointer;
     }
 
-    /* 底部 4 個目標狀態燈號（修正手機版換行問題） */
+    /* 底部 4 個目標狀態燈號（單行不換行） */
     .status-dock {
       position: absolute;
       bottom: max(20px, env(safe-area-inset-bottom));
@@ -228,10 +228,10 @@
     </div>
 
     <div class="status-dock">
-      <div class="status-item" id="dot-0"><span class="dot"></span>影片1</div>
-      <div class="status-item" id="dot-1"><span class="dot"></span>影片2</div>
-      <div class="status-item" id="dot-2"><span class="dot"></span>影片3</div>
-      <div class="status-item" id="dot-3"><span class="dot"></span>影片4</div>
+      <div class="status-item" id="dot-0"><span class="dot"></span>cat</div>
+      <div class="status-item" id="dot-1"><span class="dot"></span>okinawa</div>
+      <div class="status-item" id="dot-2"><span class="dot"></span>影片2</div>
+      <div class="status-item" id="dot-3"><span class="dot"></span>影片3</div>
     </div>
   </div>
 
@@ -245,31 +245,31 @@
     device-orientation-permission-ui="enabled: false"
   >
     <a-assets timeout="15000">
-      <!-- 4 個目標的影片資產（iOS 必備 playsinline, webkit-playsinline, muted, crossorigin） -->
-      <video id="video1" src="./cat.mp4" preload="auto" loop playsinline webkit-playsinline muted crossorigin="anonymous"></video>
-      <video id="video2" src="./video2.mp4" preload="auto" loop playsinline webkit-playsinline muted crossorigin="anonymous"></video>
-      <video id="video3" src="./video3.mp4" preload="auto" loop playsinline webkit-playsinline muted crossorigin="anonymous"></video>
-      <video id="video4" src="./video4.mp4" preload="auto" loop playsinline webkit-playsinline muted crossorigin="anonymous"></video>
+      <!-- 改用 preload="metadata" 避免 iOS 一次預載 4 支影片搶佔記憶體 -->
+      <video id="video1" src="./cat.mp4" preload="metadata" loop playsinline="true" webkit-playsinline="true" muted crossorigin="anonymous"></video>
+      <video id="video2" src="./okinawa.mp4" preload="metadata" loop playsinline="true" webkit-playsinline="true" muted crossorigin="anonymous"></video>
+      <video id="video3" src="./2.mp4" preload="metadata" loop playsinline="true" webkit-playsinline="true" muted crossorigin="anonymous"></video>
+      <video id="video4" src="./3.mp4" preload="metadata" loop playsinline="true" webkit-playsinline="true" muted crossorigin="anonymous"></video>
     </a-assets>
 
     <a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
 
-    <!-- 目標 1 (targetIndex: 0)：直式 9:16 影片，寬度設為 1 完全對齊目標圖卡寬度 -->
+    <!-- 目標 1 (targetIndex: 0)：cat.mp4 -->
     <a-entity mindar-image-target="targetIndex: 0" id="target-0">
       <a-video src="#video1" position="0 0 0.02" width="1" height="1.778"></a-video>
     </a-entity>
 
-    <!-- 目標 2 (targetIndex: 1) -->
+    <!-- 目標 2 (targetIndex: 1)：okinawa.mp4 -->
     <a-entity mindar-image-target="targetIndex: 1" id="target-1">
       <a-video src="#video2" position="0 0 0.02" width="1" height="1.778"></a-video>
     </a-entity>
 
-    <!-- 目標 3 (targetIndex: 2) -->
+    <!-- 目標 3 (targetIndex: 2)：2.mp4 -->
     <a-entity mindar-image-target="targetIndex: 2" id="target-2">
       <a-video src="#video3" position="0 0 0.02" width="1" height="1.778"></a-video>
     </a-entity>
 
-    <!-- 目標 4 (targetIndex: 3) -->
+    <!-- 目標 4 (targetIndex: 3)：3.mp4 -->
     <a-entity mindar-image-target="targetIndex: 3" id="target-3">
       <a-video src="#video4" position="0 0 0.02" width="1" height="1.778"></a-video>
     </a-entity>
@@ -325,24 +325,7 @@
     });
     observer.observe(document.body, { childList: true, subtree: true });
 
-    // 2. 預先解鎖 4 支影片的 iOS 播放權限
-    function unlockVideos() {
-      videos.forEach((vid) => {
-        if (!vid) return;
-        vid.muted = true;
-        const p = vid.play();
-        if (p !== undefined) {
-          p.then(() => {
-            vid.pause();
-            vid.currentTime = 0;
-          }).catch(() => {
-            // 檔案尚未上傳或路徑錯誤時略過，不中斷相機啟動
-          });
-        }
-      });
-    }
-
-    // 3. 點擊按鈕啟動相機與 AR
+    // 2. 點擊按鈕啟動相機與 AR
     startBtn.addEventListener('click', async () => {
       errorBox.style.display = 'none';
 
@@ -358,9 +341,6 @@
 
       startBtn.disabled = true;
       startBtn.textContent = '啟動相機中...';
-
-      // 解鎖所有影片
-      unlockVideos();
 
       // 主動測試並取得相機權限
       try {
@@ -398,7 +378,7 @@
       showError('❌ AR 啟動錯誤：請確認網頁同資料夾內已上傳有效的 <strong>targets.mind</strong> 檔案（檔名須完全一致）。');
     });
 
-    // 4. 全域靜音/開聲切換
+    // 3. 全域靜音/開聲切換
     muteBtn.addEventListener('click', () => {
       isMuted = !isMuted;
       videos.forEach((vid) => {
@@ -407,18 +387,35 @@
       muteBtn.textContent = isMuted ? '🔇 已靜音' : '🔊 聲音開啟';
     });
 
-    // 5. 綁定 4 個目標的偵測與離開事件
+    // 4. 綁定 4 個目標的偵測與離開事件（iOS WebGL 材質強制更新版）
     videos.forEach((vid, index) => {
       const el = document.getElementById(`target-${index}`);
       const dotEl = document.getElementById(`dot-${index}`);
+      const videoPlane = el.querySelector('a-video');
 
       el.addEventListener('targetFound', () => {
         activeCount++;
         dotEl.classList.add('active');
         statusText.textContent = `已鎖定 ${activeCount} 個影片`;
+
         if (vid) {
           vid.muted = isMuted;
-          vid.play().catch(() => {});
+          const playPromise = vid.play();
+          if (playPromise !== undefined) {
+            playPromise.then(() => {
+              // 強制更新 A-Frame 的 WebGL 影片貼圖，避免 iOS 卡在黑色第一幀
+              if (videoPlane && videoPlane.getObject3D('mesh')) {
+                const material = videoPlane.getObject3D('mesh').material;
+                if (material && material.map) {
+                  material.map.needsUpdate = true;
+                }
+              }
+            }).catch((err) => {
+              console.log(`影片 ${index + 1} 播放失敗，嘗試靜音重試:`, err);
+              vid.muted = true;
+              vid.play().catch(() => {});
+            });
+          }
         }
       });
 
