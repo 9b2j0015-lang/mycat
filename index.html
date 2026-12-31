@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>WebAR 多目標影片擴增（4 直式影片版）</title>
+  <title>WebAR 多目標影片擴增（4 直式影片滿版對齊）</title>
 
   <!-- A-Frame 與 MindAR (穩定相容版本) -->
   <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
@@ -162,43 +162,46 @@
       cursor: pointer;
     }
 
-    /* 底部 4 個目標狀態燈號 */
+    /* 底部 4 個目標狀態燈號（修正手機版換行問題） */
     .status-dock {
       position: absolute;
       bottom: max(20px, env(safe-area-inset-bottom));
       left: 50%;
       transform: translateX(-50%);
       display: flex;
-      gap: 8px;
-      background: rgba(15, 23, 42, 0.7);
+      gap: 6px;
+      background: rgba(15, 23, 42, 0.75);
       backdrop-filter: blur(10px);
       -webkit-backdrop-filter: blur(10px);
-      padding: 10px 14px;
-      border-radius: 16px;
+      padding: 8px 12px;
+      border-radius: 999px;
       border: 1px solid rgba(255, 255, 255, 0.15);
+      max-width: calc(100vw - 24px);
     }
 
     .status-item {
       display: flex;
       align-items: center;
-      gap: 6px;
-      font-size: 0.75rem;
+      gap: 5px;
+      font-size: 0.78rem;
       color: #94a3b8;
-      padding: 4px 8px;
-      border-radius: 8px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      white-space: nowrap;
       transition: all 0.2s ease;
     }
 
     .status-item .dot {
-      width: 8px;
-      height: 8px;
+      width: 7px;
+      height: 7px;
       border-radius: 50%;
       background: #475569;
+      flex-shrink: 0;
     }
 
     .status-item.active {
       color: #f8fafc;
-      background: rgba(34, 197, 94, 0.2);
+      background: rgba(34, 197, 94, 0.25);
     }
 
     .status-item.active .dot {
@@ -251,24 +254,24 @@
 
     <a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
 
-    <!-- 目標 1 (targetIndex: 0)：直式影片 1 (9:16 比例) -->
+    <!-- 目標 1 (targetIndex: 0)：直式 9:16 影片，寬度設為 1 完全對齊目標圖卡寬度 -->
     <a-entity mindar-image-target="targetIndex: 0" id="target-0">
-      <a-video src="#video1" position="0 0 0.02" width="0.5625" height="1"></a-video>
+      <a-video src="#video1" position="0 0 0.02" width="1" height="1.778"></a-video>
     </a-entity>
 
-    <!-- 目標 2 (targetIndex: 1)：直式影片 2 (9:16 比例) -->
+    <!-- 目標 2 (targetIndex: 1) -->
     <a-entity mindar-image-target="targetIndex: 1" id="target-1">
-      <a-video src="#video2" position="0 0 0.02" width="0.5625" height="1"></a-video>
+      <a-video src="#video2" position="0 0 0.02" width="1" height="1.778"></a-video>
     </a-entity>
 
-    <!-- 目標 3 (targetIndex: 2)：直式影片 3 (9:16 比例) -->
+    <!-- 目標 3 (targetIndex: 2) -->
     <a-entity mindar-image-target="targetIndex: 2" id="target-2">
-      <a-video src="#video3" position="0 0 0.02" width="0.5625" height="1"></a-video>
+      <a-video src="#video3" position="0 0 0.02" width="1" height="1.778"></a-video>
     </a-entity>
 
-    <!-- 目標 4 (targetIndex: 3)：直式影片 4 (9:16 比例) -->
+    <!-- 目標 4 (targetIndex: 3) -->
     <a-entity mindar-image-target="targetIndex: 3" id="target-3">
-      <a-video src="#video4" position="0 0 0.02" width="0.5625" height="1"></a-video>
+      <a-video src="#video4" position="0 0 0.02" width="1" height="1.778"></a-video>
     </a-entity>
   </a-scene>
 
