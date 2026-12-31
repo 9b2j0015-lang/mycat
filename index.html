@@ -2,231 +2,97 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="UTF-8" />
-  <!-- iOS Safari 必備：防止縮放與支援瀏海屏 -->
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>WebAR 多目標影片擴增（cat / okinawa / 2 / 3）</title>
+  <title>WebAR 四影片除錯版</title>
 
-  <!-- A-Frame 與 MindAR (穩定相容版本) -->
   <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js"></script>
 
   <style>
-    * {
-      box-sizing: border-box;
-      -webkit-tap-highlight-color: transparent;
-    }
-
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     html, body {
-      margin: 0;
-      padding: 0;
-      width: 100%;
-      height: 100%;
-      overflow: hidden;
-      background-color: transparent !important; /* 避免背景遮蔽相機 */
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      overflow: hidden; background: transparent !important;
+      font-family: -apple-system, BlinkMacSystemFont, sans-serif;
     }
-
-    /* 強制讓 MindAR 產生的相機 video 在最底層正確填滿，不被黑底蓋住 */
-    video {
-      position: fixed !important;
-      top: 0 !important;
-      left: 0 !important;
-      width: 100vw !important;
-      height: 100vh !important;
-      object-fit: cover !important;
-      z-index: -2 !important;
+    video.ar-camera {
+      position: fixed !important; top: 0 !important; left: 0 !important;
+      width: 100vw !important; height: 100vh !important;
+      object-fit: cover !important; z-index: -2 !important;
     }
-
-    /* A-Frame Canvas 透明並疊在相機畫面上方 */
+    /* 隱藏的影片來源，不可設 display:none，否則 iOS 不會解碼 */
+    .hidden-video {
+      position: fixed; width: 1px; height: 1px; opacity: 0.01;
+      pointer-events: none; bottom: 0; left: 0; z-index: -10;
+    }
     a-scene, .a-canvas {
-      position: fixed !important;
-      top: 0 !important;
-      left: 0 !important;
-      width: 100vw !important;
-      height: 100vh !important;
-      background: transparent !important;
-      z-index: 1 !important;
+      position: fixed !important; top: 0 !important; left: 0 !important;
+      width: 100vw !important; height: 100vh !important;
+      background: transparent !important; z-index: 1 !important;
     }
-
-    /* 啟動覆蓋層 */
     #start-overlay {
-      position: fixed;
-      inset: 0;
-      z-index: 9999;
-      background: rgba(15, 23, 42, 0.92);
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      padding: 24px;
-      color: #f8fafc;
-      text-align: center;
-      transition: opacity 0.3s ease;
+      position: fixed; inset: 0; z-index: 9999;
+      background: rgba(15, 23, 42, 0.94);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      color: #f8fafc; text-align: center; padding: 24px;
     }
-
-    #start-overlay.hidden {
-      opacity: 0;
-      pointer-events: none;
-    }
-
-    #start-overlay h1 {
-      font-size: 1.5rem;
-      margin: 0 0 12px 0;
-      letter-spacing: 0.5px;
-    }
-
-    #start-overlay p {
-      font-size: 0.95rem;
-      color: #cbd5e1;
-      max-width: 320px;
-      line-height: 1.6;
-      margin: 0 0 28px 0;
-    }
-
+    #start-overlay.hidden { display: none; }
     #start-btn {
-      background: linear-gradient(135deg, #3b82f6, #06b6d4);
-      color: white;
-      border: none;
-      padding: 14px 36px;
-      border-radius: 999px;
-      font-size: 1.05rem;
-      font-weight: 600;
-      cursor: pointer;
-      box-shadow: 0 8px 24px rgba(6, 182, 212, 0.35);
-      transition: transform 0.15s ease;
+      margin-top: 20px; background: #06b6d4; color: #fff; border: none;
+      padding: 14px 36px; border-radius: 999px; font-size: 1.05rem; font-weight: 600;
     }
-
-    #start-btn:active {
-      transform: scale(0.95);
-    }
-
-    /* 錯誤訊息提示盒 */
-    #error-box {
-      display: none;
-      margin-top: 18px;
-      padding: 12px 16px;
-      background: rgba(239, 68, 68, 0.2);
-      border: 1px solid rgba(239, 68, 68, 0.6);
-      border-radius: 12px;
-      color: #fecaca;
-      font-size: 0.85rem;
-      max-width: 340px;
-      line-height: 1.5;
-      text-align: left;
-    }
-
-    /* 掃描中 UI */
     #hud {
-      position: fixed;
-      inset: 0;
-      z-index: 100;
-      pointer-events: none;
-      display: none;
+      position: fixed; inset: 0; z-index: 100; pointer-events: none; display: none;
     }
-
     .top-bar {
-      position: absolute;
-      top: max(16px, env(safe-area-inset-top));
-      left: 16px;
-      right: 16px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
+      position: absolute; top: max(12px, env(safe-area-inset-top));
+      left: 12px; right: 12px; display: flex; justify-content: space-between; align-items: flex-start;
     }
-
-    .badge {
-      background: rgba(15, 23, 42, 0.65);
-      backdrop-filter: blur(8px);
-      -webkit-backdrop-filter: blur(8px);
-      color: #f8fafc;
-      padding: 8px 14px;
-      border-radius: 999px;
-      font-size: 0.85rem;
-      border: 1px solid rgba(255, 255, 255, 0.15);
+    #debug-box {
+      background: rgba(0, 0, 0, 0.72); color: #86efac;
+      font-size: 11px; line-height: 1.4; padding: 8px 10px;
+      border-radius: 10px; max-width: 70vw; white-space: pre-wrap;
     }
-
     .icon-btn {
-      pointer-events: auto;
-      background: rgba(15, 23, 42, 0.65);
-      backdrop-filter: blur(8px);
-      -webkit-backdrop-filter: blur(8px);
-      color: #f8fafc;
-      border: 1px solid rgba(255, 255, 255, 0.2);
-      padding: 8px 14px;
-      border-radius: 999px;
-      font-size: 0.85rem;
-      cursor: pointer;
+      pointer-events: auto; background: rgba(15, 23, 42, 0.75);
+      color: #fff; border: 1px solid rgba(255,255,255,0.3);
+      padding: 8px 14px; border-radius: 999px; font-size: 0.85rem;
     }
-
-    /* 底部 4 個目標狀態燈號（單行不換行） */
     .status-dock {
-      position: absolute;
-      bottom: max(20px, env(safe-area-inset-bottom));
-      left: 50%;
-      transform: translateX(-50%);
-      display: flex;
-      gap: 6px;
-      background: rgba(15, 23, 42, 0.75);
-      backdrop-filter: blur(10px);
-      -webkit-backdrop-filter: blur(10px);
-      padding: 8px 12px;
-      border-radius: 999px;
-      border: 1px solid rgba(255, 255, 255, 0.15);
-      max-width: calc(100vw - 24px);
+      position: absolute; bottom: max(20px, env(safe-area-inset-bottom));
+      left: 50%; transform: translateX(-50%);
+      display: flex; gap: 6px; background: rgba(15, 23, 42, 0.8);
+      padding: 8px 12px; border-radius: 999px;
     }
-
     .status-item {
-      display: flex;
-      align-items: center;
-      gap: 5px;
-      font-size: 0.78rem;
-      color: #94a3b8;
-      padding: 5px 10px;
-      border-radius: 999px;
-      white-space: nowrap;
-      transition: all 0.2s ease;
+      display: flex; align-items: center; gap: 5px; font-size: 0.78rem;
+      color: #94a3b8; padding: 4px 10px; border-radius: 999px; white-space: nowrap;
     }
-
-    .status-item .dot {
-      width: 7px;
-      height: 7px;
-      border-radius: 50%;
-      background: #475569;
-      flex-shrink: 0;
-    }
-
-    .status-item.active {
-      color: #f8fafc;
-      background: rgba(34, 197, 94, 0.25);
-    }
-
-    .status-item.active .dot {
-      background: #22c55e;
-      box-shadow: 0 0 8px #22c55e;
-    }
+    .status-item .dot { width: 7px; height: 7px; border-radius: 50%; background: #475569; }
+    .status-item.active { color: #fff; background: rgba(34, 197, 94, 0.3); }
+    .status-item.active .dot { background: #22c55e; }
   </style>
 </head>
 <body>
 
-  <!-- 啟動覆蓋層 -->
+  <!-- 影片直接放在 body，避免被 a-assets 卡住或逾時 -->
+  <video id="video1" class="hidden-video" src="./cat.mp4" type="video/mp4" preload="auto" loop muted playsinline webkit-playsinline crossorigin="anonymous"></video>
+  <video id="video2" class="hidden-video" src="./okinawa.mp4" type="video/mp4" preload="auto" loop muted playsinline webkit-playsinline crossorigin="anonymous"></video>
+  <video id="video3" class="hidden-video" src="./2.mp4" type="video/mp4" preload="auto" loop muted playsinline webkit-playsinline crossorigin="anonymous"></video>
+  <video id="video4" class="hidden-video" src="./3.mp4" type="video/mp4" preload="auto" loop muted playsinline webkit-playsinline crossorigin="anonymous"></video>
+
   <div id="start-overlay">
-    <h1>WebAR 四影片掃描器</h1>
-    <p>同時支援最多 4 張圖片辨識。<br/>點擊下方按鈕並允許相機權限，對準圖卡即可擴增播放對應直式影片。</p>
+    <h2>WebAR 四影片掃描（除錯版）</h2>
+    <p>點擊下方按鈕啟動相機並自動解鎖 4 支影片</p>
     <button id="start-btn">開啟相機開始掃描</button>
-    <div id="error-box"></div>
   </div>
 
-  <!-- 掃描介面 HUD -->
   <div id="hud">
     <div class="top-bar">
-      <div class="badge" id="status-text">掃描中...</div>
+      <div id="debug-box">等待掃描...</div>
       <button class="icon-btn" id="mute-btn">🔇 已靜音</button>
     </div>
-
     <div class="status-dock">
       <div class="status-item" id="dot-0"><span class="dot"></span>cat</div>
       <div class="status-item" id="dot-1"><span class="dot"></span>okinawa</div>
@@ -235,197 +101,126 @@
     </div>
   </div>
 
-  <!-- A-Frame 場景：關閉 autoStart，改由點擊按鈕啟動以相容 iOS -->
   <a-scene
     id="ar-scene"
-    mindar-image="imageTargetSrc: ./targets.mind; maxTrack: 4; autoStart: false; uiScanning: no; uiLoading: no; filterMinCF: 0.0001; filterBeta: 0.001;"
+    mindar-image="imageTargetSrc: ./targets.mind; maxTrack: 4; autoStart: false; uiScanning: no; uiLoading: no;"
     color-space="sRGB"
-    renderer="colorManagement: true, physicallyCorrectLights, alpha: true, antialias: true"
+    renderer="colorManagement: true, alpha: true, antialias: true"
     vr-mode-ui="enabled: false"
     device-orientation-permission-ui="enabled: false"
   >
-    <a-assets timeout="15000">
-      <!-- 改用 preload="metadata" 避免 iOS 一次預載 4 支影片搶佔記憶體 -->
-      <video id="video1" src="./cat.mp4" preload="metadata" loop playsinline="true" webkit-playsinline="true" muted crossorigin="anonymous"></video>
-      <video id="video2" src="./okinawa.mp4" preload="metadata" loop playsinline="true" webkit-playsinline="true" muted crossorigin="anonymous"></video>
-      <video id="video3" src="./2.mp4" preload="metadata" loop playsinline="true" webkit-playsinline="true" muted crossorigin="anonymous"></video>
-      <video id="video4" src="./3.mp4" preload="metadata" loop playsinline="true" webkit-playsinline="true" muted crossorigin="anonymous"></video>
-    </a-assets>
-
     <a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
 
-    <!-- 目標 1 (targetIndex: 0)：cat.mp4 -->
     <a-entity mindar-image-target="targetIndex: 0" id="target-0">
-      <a-video src="#video1" position="0 0 0.02" width="1" height="1.778"></a-video>
+      <a-plane position="0 0 0.02" width="1" height="1.778" material="shader: flat; src: #video1; side: double;"></a-plane>
     </a-entity>
 
-    <!-- 目標 2 (targetIndex: 1)：okinawa.mp4 -->
     <a-entity mindar-image-target="targetIndex: 1" id="target-1">
-      <a-video src="#video2" position="0 0 0.02" width="1" height="1.778"></a-video>
+      <a-plane position="0 0 0.02" width="1" height="1.778" material="shader: flat; src: #video2; side: double;"></a-plane>
     </a-entity>
 
-    <!-- 目標 3 (targetIndex: 2)：2.mp4 -->
     <a-entity mindar-image-target="targetIndex: 2" id="target-2">
-      <a-video src="#video3" position="0 0 0.02" width="1" height="1.778"></a-video>
+      <a-plane position="0 0 0.02" width="1" height="1.778" material="shader: flat; src: #video3; side: double;"></a-plane>
     </a-entity>
 
-    <!-- 目標 4 (targetIndex: 3)：3.mp4 -->
     <a-entity mindar-image-target="targetIndex: 3" id="target-3">
-      <a-video src="#video4" position="0 0 0.02" width="1" height="1.778"></a-video>
+      <a-plane position="0 0 0.02" width="1" height="1.778" material="shader: flat; src: #video4; side: double;"></a-plane>
     </a-entity>
   </a-scene>
 
   <script>
     const startOverlay = document.getElementById('start-overlay');
     const startBtn = document.getElementById('start-btn');
-    const errorBox = document.getElementById('error-box');
     const hud = document.getElementById('hud');
-    const statusText = document.getElementById('status-text');
+    const debugBox = document.getElementById('debug-box');
     const muteBtn = document.getElementById('mute-btn');
     const sceneEl = document.getElementById('ar-scene');
 
+    const names = ['cat', 'okinawa', '2', '3'];
     const videos = [
       document.getElementById('video1'),
       document.getElementById('video2'),
       document.getElementById('video3'),
       document.getElementById('video4')
     ];
-    const videoIds = new Set(['video1', 'video2', 'video3', 'video4']);
-
     let isMuted = true;
-    let activeCount = 0;
 
-    function showError(msg) {
-      errorBox.style.display = 'block';
-      errorBox.innerHTML = msg;
-      startBtn.disabled = false;
-      startBtn.textContent = '重試開啟相機';
+    function updateDebug(msg) {
+      debugBox.textContent = msg;
     }
 
-    // 1. iOS Safari 關鍵補丁：強制為 MindAR 動態建立的相機 <video> 補上 inline 與置底樣式
+    // 強制把 MindAR 產生的相機 video 設為底層滿版
     const observer = new MutationObserver((mutations) => {
-      mutations.forEach((mutation) => {
-        mutation.addedNodes.forEach((node) => {
-          if (node.tagName === 'VIDEO' && !videoIds.has(node.id)) {
+      mutations.forEach((m) => {
+        m.addedNodes.forEach((node) => {
+          if (node.tagName === 'VIDEO' && !node.classList.contains('hidden-video')) {
+            node.classList.add('ar-camera');
             node.setAttribute('playsinline', '');
             node.setAttribute('webkit-playsinline', '');
             node.setAttribute('muted', '');
-            node.setAttribute('autoplay', '');
             node.muted = true;
-            node.style.position = 'fixed';
-            node.style.top = '0';
-            node.style.left = '0';
-            node.style.width = '100vw';
-            node.style.height = '100vh';
-            node.style.objectFit = 'cover';
-            node.style.zIndex = '-2';
           }
         });
       });
     });
     observer.observe(document.body, { childList: true, subtree: true });
 
-    // 2. 點擊按鈕啟動相機與 AR
-    startBtn.addEventListener('click', async () => {
-      errorBox.style.display = 'none';
-
-      if (location.protocol !== 'https:' && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
-        showError('⚠️ 偵測到非安全連線 (HTTP)。Apple Safari 規定必須使用 <strong>HTTPS 網址</strong> 才能開啟相機。');
-        return;
-      }
-
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        showError('⚠️ 此瀏覽器不支援相機存取，請改用 iPhone 內建的 <strong>Safari</strong> 開啟，並避免使用 Line/IG 內建瀏覽器。');
-        return;
-      }
-
+    // 逐一對影片做 iOS 解鎖與讀取狀態檢查
+    startBtn.addEventListener('click', () => {
       startBtn.disabled = true;
-      startBtn.textContent = '啟動相機中...';
+      startBtn.textContent = '啟動中...';
 
-      // 主動測試並取得相機權限
-      try {
-        const testStream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: 'environment' },
-          audio: false
-        });
-        testStream.getTracks().forEach((track) => track.stop());
-      } catch (err) {
-        showError(`❌ 無法存取相機 (${err.name})：<br/>請到 iPhone「設定 → Safari → 相機」設為「允許」，或確認目前不是在無痕/APP 內建瀏覽器中開啟。`);
-        return;
-      }
-
-      // 啟動 MindAR 系統
-      try {
-        const arSystem = sceneEl.systems['mindar-image-system'];
-        if (!arSystem) {
-          showError('❌ AR 引擎尚未載入完成，請稍候 2 秒再點擊一次。');
-          return;
+      videos.forEach((v, i) => {
+        v.muted = true;
+        v.load();
+        const p = v.play();
+        if (p) {
+          p.then(() => { v.pause(); }).catch(() => {});
         }
-        arSystem.start();
-      } catch (err) {
-        showError(`❌ 啟動 AR 失敗：${err.message}<br/>請確認同資料夾下是否有 <code>targets.mind</code> 檔案。`);
-      }
+      });
+
+      const arSystem = sceneEl.systems['mindar-image-system'];
+      if (arSystem) arSystem.start();
     });
 
     sceneEl.addEventListener('arReady', () => {
       startOverlay.classList.add('hidden');
       hud.style.display = 'block';
+      updateDebug('AR 已啟動，請掃描圖卡');
     });
 
-    sceneEl.addEventListener('arError', (event) => {
-      console.error('MindAR Error:', event);
-      startOverlay.classList.remove('hidden');
-      showError('❌ AR 啟動錯誤：請確認網頁同資料夾內已上傳有效的 <strong>targets.mind</strong> 檔案（檔名須完全一致）。');
-    });
-
-    // 3. 全域靜音/開聲切換
     muteBtn.addEventListener('click', () => {
       isMuted = !isMuted;
-      videos.forEach((vid) => {
-        if (vid) vid.muted = isMuted;
-      });
+      videos.forEach((v) => v.muted = isMuted);
       muteBtn.textContent = isMuted ? '🔇 已靜音' : '🔊 聲音開啟';
     });
 
-    // 4. 綁定 4 個目標的偵測與離開事件（iOS WebGL 材質強制更新版）
-    videos.forEach((vid, index) => {
-      const el = document.getElementById(`target-${index}`);
-      const dotEl = document.getElementById(`dot-${index}`);
-      const videoPlane = el.querySelector('a-video');
+    // 綁定 4 個目標事件與即時狀態回報
+    videos.forEach((vid, idx) => {
+      const target = document.getElementById(`target-${idx}`);
+      const dot = document.getElementById(`dot-${idx}`);
+      const plane = target.querySelector('a-plane');
 
-      el.addEventListener('targetFound', () => {
-        activeCount++;
-        dotEl.classList.add('active');
-        statusText.textContent = `已鎖定 ${activeCount} 個影片`;
-
-        if (vid) {
-          vid.muted = isMuted;
-          const playPromise = vid.play();
-          if (playPromise !== undefined) {
-            playPromise.then(() => {
-              // 強制更新 A-Frame 的 WebGL 影片貼圖，避免 iOS 卡在黑色第一幀
-              if (videoPlane && videoPlane.getObject3D('mesh')) {
-                const material = videoPlane.getObject3D('mesh').material;
-                if (material && material.map) {
-                  material.map.needsUpdate = true;
-                }
-              }
-            }).catch((err) => {
-              console.log(`影片 ${index + 1} 播放失敗，嘗試靜音重試:`, err);
-              vid.muted = true;
-              vid.play().catch(() => {});
-            });
+      target.addEventListener('targetFound', () => {
+        dot.classList.add('active');
+        vid.muted = isMuted;
+        vid.play().then(() => {
+          const mesh = plane.getObject3D('mesh');
+          if (mesh && mesh.material && mesh.material.map) {
+            mesh.material.map.needsUpdate = true;
           }
-        }
+          const err = vid.error ? `ERR:${vid.error.code}` : 'OK';
+          updateDebug(`${names[idx]} 鎖定 | ready:${vid.readyState} | ${vid.videoWidth}x${vid.videoHeight} | ${err}`);
+        }).catch((e) => {
+          vid.muted = true;
+          vid.play().catch(() => {});
+          updateDebug(`${names[idx]} 播放被擋: ${e.message}`);
+        });
       });
 
-      el.addEventListener('targetLost', () => {
-        activeCount = Math.max(0, activeCount - 1);
-        dotEl.classList.remove('active');
-        statusText.textContent = activeCount > 0 ? `已鎖定 ${activeCount} 個影片` : '掃描中...';
-        if (vid) {
-          vid.pause();
-        }
+      target.addEventListener('targetLost', () => {
+        dot.classList.remove('active');
+        vid.pause();
       });
     });
   </script>
